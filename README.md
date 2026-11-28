@@ -8,9 +8,9 @@ Or download `index.html` and open it in a browser to play solo offline.
 
 ## How to win
 - **Raise your flag on a flagpole and keep it flying for 5:00.**
-- Your flag waits on a stand beside your Command Post. Send an infantryman for it: select infantry and tap **Flag**, press **F**, or tap your Command Post. Only infantry can carry it.
+- Your flag waits on a stand beside your Command Post. **Click the flag to select it, then right-click a flagpole**: the nearest soldier fetches it, carries it there and raises it. Or right-click one of your soldiers to pick the bearer. You can also select infantry and press **F**. Only infantry can carry it.
 - At the flagpole he hauls the flag up (4 seconds), then he is free to go. The flag keeps flying without him.
-- An enemy infantryman carrying their flag can reach the pole and replace yours, which resets the race.
+- **Any enemy infantryman** who reaches the pole pulls your flag down (4 seconds; your timer pauses meanwhile). An enemy carrying their own flag replaces yours instead.
 - Flags are used up. Once taken, the stand is empty; build a new **Battle Flag** in the Build tab ($600, 20 s). If the bearer dies on the way, that flag is lost.
 - Choose **1 flagpole** (map center) or **2** (A and B) before the match; a flag flying on either pole wins.
 - Flagpoles are always marked on the map, shaded until one of your units is nearby.
@@ -40,10 +40,10 @@ Tap a unit to select it, then tap the ground to move or an enemy to attack. Drag
 ## Controls
 | Input | Action |
 |---|---|
-| Drag | Box-select units |
-| Click | Select, move to ground, or attack an enemy |
+| Left-click / drag | Select (units, buildings, your flag, flagpoles) |
+| Right-click | Move, attack, send the selected flag, set a rally point |
 | Double-click | Select all units of that type on screen |
-| Right-click / Esc | Deselect or cancel |
+| Esc | Deselect or cancel |
 | A, then click | Attack-move |
 | S / Q | Stop / select whole army |
 | Ctrl+1–9, 1–9 | Assign / recall control groups |
@@ -51,6 +51,6 @@ Tap a unit to select it, then tap the ground to move or an enemy to attack. Drag
 | Ctrl+wheel, +/−, pinch | Zoom |
 | H / P | Jump to base / pause |
 
-Right-click a build button to cancel it. Select a Barracks or War Factory and click the ground to set a rally point.
+Right-click a build button to cancel it. Select a Barracks or War Factory and right-click the ground to set a rally point.
 
 The enemy AI builds its own economy and base, defends itself and sends attack waves that grow over time. There are three difficulty levels.
