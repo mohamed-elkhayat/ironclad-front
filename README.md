@@ -6,13 +6,19 @@ A real-time strategy game in the classic base-building style, in a single HTML f
 
 Or download `index.html` and open it in a browser to play solo offline.
 
+## How to win
+- **Raise your flag.** Your flag waits at your Command Post. Send an infantryman to fetch it (select infantry and tap **Flag**, press **F**, or tap your Command Post). Carry it to a flag position and keep the bearer there for **5:00**. Any enemy unit inside the circle pauses the timer. If the bearer leaves or dies, the flag comes down and goes back to base.
+- Choose **1 flag** (map center) or **2 flags** (A and B) before the match. With 2, raising your flag on either position wins.
+- Flag positions are hidden until you build a **Radar Dome** or your units see them.
+- Only infantry can carry the flag, so tanks alone cannot win.
+- Destroying every enemy building and combat unit also wins.
+
 ## Gameplay
 - Build **Power Plants** to keep the grid up. Low power halves production speed, slows turrets and takes the radar offline.
 - An **Ore Refinery** comes with a Harvester. Harvesters gather ore automatically and turn it into credits.
 - **Barracks** train Riflemen (good against infantry) and Rocketeers (good against armor).
 - The **War Factory** builds Light Tanks, Heavy Tanks, Howitzers (long range, splash damage, needs a Radar Dome) and extra Harvesters.
 - The **Radar Dome** turns on the minimap. **Gun Turrets** defend the base.
-- You win when every enemy structure and combat unit is destroyed.
 
 ## Two players
 1. Open the game at https://mohamed-elkhayat.github.io/ironclad-front/ and tap **Host a match**.
