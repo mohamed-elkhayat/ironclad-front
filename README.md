@@ -7,10 +7,13 @@ A real-time strategy game in the classic base-building style, in a single HTML f
 Or download `index.html` and open it in a browser to play solo offline.
 
 ## How to win
-- **Raise your flag.** Your flag waits at your Command Post. Send an infantryman to fetch it (select infantry and tap **Flag**, press **F**, or tap your Command Post). Carry it to a flag position and keep the bearer there for **5:00**. Any enemy unit inside the circle pauses the timer. If the bearer leaves or dies, the flag comes down and goes back to base.
-- Choose **1 flag** (map center) or **2 flags** (A and B) before the match. With 2, raising your flag on either position wins.
-- Flag positions are hidden until you build a **Radar Dome** or your units see them.
-- Only infantry can carry the flag, so tanks alone cannot win.
+- **Raise your flag on a flagpole and keep it flying for 5:00.**
+- Your flag waits on a stand beside your Command Post. Send an infantryman for it: select infantry and tap **Flag**, press **F**, or tap your Command Post. Only infantry can carry it.
+- At the flagpole he hauls the flag up (4 seconds), then he is free to go. The flag keeps flying without him.
+- An enemy infantryman carrying their flag can reach the pole and replace yours, which resets the race.
+- Flags are used up. Once taken, the stand is empty; build a new **Battle Flag** in the Build tab ($600, 20 s). If the bearer dies on the way, that flag is lost.
+- Choose **1 flagpole** (map center) or **2** (A and B) before the match; a flag flying on either pole wins.
+- Flagpoles are always marked on the map, shaded until one of your units is nearby.
 - Destroying every enemy building and combat unit also wins.
 
 ## Gameplay
