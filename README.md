@@ -30,6 +30,8 @@ Or download `index.html` and open it in a browser to play solo offline.
 
 No accounts are needed. The two browsers connect directly (WebRTC); the free PeerJS service only introduces them. The host's browser runs the battle, so the host should keep the game open and in front. If the friend leaves, the AI takes over their side.
 
+**Watching:** both players can invite viewers. Tap the live-match tag at the top right (**Invite viewers**) to share or copy a watch link (`…#watch-ABCD`); the host's waiting screen has one too. Viewers open it and tap **Watch match**, or type the code and tap **Watch**. They see the whole map without fog, a score panel for both sides, and can join any time, even mid-match, but cannot give orders. Up to 8 viewers per match.
+
 Some mobile networks block direct connections. If joining times out, try Wi-Fi on one or both phones.
 
 When the game runs as a claude.ai artifact, it uses claude.ai's live room instead.
