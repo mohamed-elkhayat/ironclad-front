@@ -1,4 +1,6 @@
-# Ironclad Front
+# Flag Fight
+
+*Raise the flag. Hold it for five minutes.*
 
 A real-time strategy game in the classic base-building style, in a single HTML file with no build step and no assets.
 

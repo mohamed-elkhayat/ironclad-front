@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ironclad Front</title>
+<title>Flag Fight</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
@@ -106,6 +106,7 @@ body.spectating .res, body.spectating .tabs, body.spectating #build, body.specta
 /* overlay */
 #ov { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: max(24px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); background: radial-gradient(ellipse at 30% 20%, rgba(226,177,60,.08), transparent 60%), rgba(6,9,8,.92); overflow-y: auto; }
 .card { width: min(560px, 100%); display: flex; flex-direction: column; gap: 16px; margin: auto 0; }
+.card .tagline { font-family: var(--display); font-size: clamp(18px, 3.6vw, 24px); letter-spacing: .04em; color: var(--text); margin-top: -6px; }
 .card h1 { font-family: var(--display); font-weight: 400; font-size: clamp(40px, 9vw, 76px); line-height: .9; margin: 0; color: var(--amber); letter-spacing: .02em; text-wrap: balance; }
 .card h2 { margin: 0; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
 .card .kick { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
@@ -186,7 +187,7 @@ body.spectating .res, body.spectating .tabs, body.spectating #build, body.specta
     <div id="ov"></div>
   </div>
   <aside id="side">
-    <div class="brand">IRONCLAD FRONT<small id="sideSub">Vanguard field command</small></div>
+    <div class="brand">FLAG FIGHT<small id="sideSub">Vanguard field command</small></div>
     <div class="res">
       <div><span class="lbl">Credits</span><b id="cr">0</b></div>
       <div><span class="lbl">Power</span><div class="bar"><i id="pbar"></i></div><span id="ptx">0 / 0 MW</span></div>
@@ -2623,8 +2624,8 @@ function watchLink() { return location.origin + location.pathname + '#watch-' + 
 function inviteViewers() {
   if (!G || !G.mp || !MP.gid) return;
   if (MP.net !== 'p2p') { msg('Viewers open this page on claude.ai and tap Watch match ' + MP.gid + ', or type ' + MP.gid + ' and tap Watch.'); return; }
-  const link = watchLink(), text = 'Watch my Ironclad Front match live (code ' + MP.gid + ')';
-  if (navigator.share && isTouch()) { navigator.share({ title: 'Ironclad Front', text, url: link }).catch(() => {}); return; }
+  const link = watchLink(), text = 'Watch my Flag Fight match live (code ' + MP.gid + ')';
+  if (navigator.share && isTouch()) { navigator.share({ title: 'Flag Fight', text, url: link }).catch(() => {}); return; }
   try { navigator.clipboard.writeText(link).then(() => msg('Watch link copied. Anyone who opens it can watch the match.'), () => msg('Watch link: ' + link)); }
   catch (_) { msg('Watch link: ' + link); }
 }
@@ -2637,7 +2638,8 @@ function showStart() {
   ov.hidden = false;
   ov.innerHTML = `<div class="card">
     <span class="kick">Theatre 7 · Ore Basin</span>
-    <h1>Ironclad Front</h1>
+    <h1>Flag Fight</h1>
+    <p class="tagline">Raise the flag. Hold it for five minutes.</p>
     <p>The basin is contested. Build up your base, harvest ore for credits, and fight your way to the flagpole. Raise your flag and keep it flying.</p>
     <div class="sect mpsect">
       <h2>Flagpoles on the map</h2>
@@ -2719,7 +2721,7 @@ function showWaiting() {
     ov.querySelector('.card .note').textContent = 'Keep this tab open and in front while you play, because your browser runs the battle.';
     const share = $('shareBtn');
     if (!navigator.share) share.hidden = true;
-    share.onclick = () => navigator.share({ title: 'Ironclad Front', text: 'Join my Ironclad Front match (code ' + MP.gid + ')', url: link }).catch(() => {});
+    share.onclick = () => navigator.share({ title: 'Flag Fight', text: 'Join my Flag Fight match (code ' + MP.gid + ')', url: link }).catch(() => {});
     $('copyWatch').onclick = () => { try { navigator.clipboard.writeText(watchLink()).then(() => { $('copyWatch').querySelector('b').textContent = 'Copied'; }, () => {}); } catch (_) {} };
     $('copyBtn').onclick = () => {
       const done = () => { $('copyBtn').querySelector('b').textContent = 'Copied'; };
