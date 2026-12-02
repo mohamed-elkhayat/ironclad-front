@@ -1499,8 +1499,22 @@ function hpBar(c, x, y, w, frac) {
   c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(x - 1, y - 1, w + 2, 5);
   c.fillStyle = frac > .5 ? '#6fd38b' : frac > .25 ? '#e2b13c' : '#e5533d'; c.fillRect(x, y, w * clamp(frac, 0, 1), 3);
 }
-function brackets(c, x, y, w, h) {
-  c.strokeStyle = '#e8f0e9'; c.lineWidth = 1.2; const k = Math.min(6, w / 3);
+function selBox(e) {
+  if (e.kind === 'b') return [e.tx * T - 2, e.ty * T - 2, e.w * T + 4, e.h * T + 4];
+  if (e.kind === 'pole') { const f = G.flags[e.idx]; return [f.x - 13, f.y - 60, 36, 68]; }
+  if (e.kind === 'flag') { const hq = firstB(e.team, 'hq'); if (!hq) return null; const p = flagStandPos(hq); return [p.x - 8, p.y - 31, 28, 37]; }
+  const r = e.def.r + 3, inf = e.def.cat === 'inf';
+  return inf ? [e.x - r, e.y - 15, r * 2, 23] : [e.x - r, e.y - r, r * 2, r * 2];
+}
+// a flagpole's bar: how far the flying flag is toward victory (or the raise / pull-down in progress)
+function poleBar(f) {
+  if (f.raise) return [f.raise.k, TEAMS[f.raise.team].col];
+  if (f.lower) return [1 - f.lower.k, TEAMS[f.lower.team === 0 ? 1 : 0].col];
+  if (f.team >= 0) return [f.prog / FLAG_HOLD, TEAMS[f.team].col];
+  return [0, '#8a8a84'];
+}
+function brackets(c, x, y, w, h, col = '#e8f0e9', lw = 1.2) {
+  c.strokeStyle = col; c.lineWidth = lw; const k = Math.min(6, w / 3);
   c.beginPath();
   c.moveTo(x, y + k); c.lineTo(x, y); c.lineTo(x + k, y); c.moveTo(x + w - k, y); c.lineTo(x + w, y); c.lineTo(x + w, y + k);
   c.moveTo(x, y + h - k); c.lineTo(x, y + h); c.lineTo(x + k, y + h); c.moveTo(x + w - k, y + h); c.lineTo(x + w, y + h); c.lineTo(x + w, y + h - k);
@@ -1577,7 +1591,7 @@ function render(now) {
     if (!inView(e, 120) || !seenByPlayer(e)) continue;
     const sel = selSet.has(e), damaged = e.hp < e.def.hp;
     if (e.kind === 'b') {
-      if (sel) brackets(c, e.tx * T - 2, e.ty * T - 2, e.w * T + 4, e.h * T + 4);
+      if (sel) { const bx = selBox(e); brackets(c, bx[0], bx[1], bx[2], bx[3]); }
       if (sel || (damaged && e.team === ME) || hover === e) hpBar(c, e.tx * T + 4, e.ty * T - 7, e.w * T - 8, e.hp / e.def.hp);
     } else {
       const r = e.def.r + 3, inf = e.def.cat === 'inf', top = inf ? e.y - 15 : e.y - r, h = inf ? 23 : r * 2;
@@ -1586,9 +1600,24 @@ function render(now) {
       if (sel && e.type === 'harv') { c.fillStyle = '#d9a92c'; c.fillRect(e.x - r, e.y + r + 2, r * 2 * (e.load || 0) / ORE_CAP, 2); }
     }
   }
-  for (const o of G.sel) {
-    if (o.kind === 'flag') { const hq = firstB(o.team, 'hq'); if (hq) { const p = flagStandPos(hq); brackets(c, p.x - 7, p.y - 31, 26, 36); } }
-    else if (o.kind === 'pole') { const f = G.flags[o.idx]; brackets(c, f.x - 12, f.y - 60, 34, 68); }
+  // flagpoles and the flag at base: selected or hovered just like a unit
+  const pseudo = new Set(G.sel.filter(o => o.kind === 'flag' || o.kind === 'pole'));
+  if (hover && (hover.kind === 'pole' || hover.kind === 'flag')) pseudo.add(hover);
+  for (const o of pseudo) {
+    const bx = selBox(o); if (!bx) continue;
+    if (G.sel.includes(o)) brackets(c, bx[0], bx[1], bx[2], bx[3]);
+    if (o.kind === 'pole') {
+      const [k, col] = poleBar(G.flags[o.idx]);
+      const by = bx[1] + bx[3] + 3; // under the base, clear of the countdown label above the pole
+      c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(bx[0] - 1, by - 1, bx[2] + 2, 5);
+      c.fillStyle = col; c.fillRect(bx[0], by, bx[2] * clamp(k, 0, 1), 3);
+    } else hpBar(c, bx[0], bx[1] - 6, bx[2], 1);
+  }
+  // attack orders: the target flashes red for a moment
+  for (const f of G.fx) if (f.k === 'target' && f.e && !f.e.dead && seenByPlayer(f.e) && ((f.t * 7) | 0) % 2 === 0) {
+    const bx = selBox(f.e); if (!bx) continue;
+    const pad = 3 + (1 - f.t / f.dur) * 4;
+    brackets(c, bx[0] - pad, bx[1] - pad, bx[2] + pad * 2, bx[3] + pad * 2, '#ff4a3a', 2);
   }
   const gp = ghostPos(); G.placeAt = null;
   if (gp) {
@@ -1740,6 +1769,7 @@ function commandAt(wx, wy, forceAttack) {
   if (tgt && (tgt.team === ME || tgt.kind === 'flag')) tgt = null;
   if (tgt && tgt.team !== ME && !G.amode) {
     sendCmd(['at', us.map(u => u.id), tgt.id]);
+    G.fx = G.fx.filter(f => f.k !== 'target'); G.fx.push({ k: 'target', e: tgt, t: 0, dur: 1.2 });
     G.fx.push({ k: 'order', x: tgt.x, y: tgt.y, t: 0, dur: .45, col: '#e5533d' }); SFX.play('click'); return true;
   }
   const am = G.amode || forceAttack;
