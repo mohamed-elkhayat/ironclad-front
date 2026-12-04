@@ -2235,7 +2235,9 @@ async function leaveMP() {
   MP.specs = [];
   if (MP.room) MP.room.presence({ host: null, live: null }).catch(() => {});
   for (const r of rooms) r.leave().catch(() => {});
+  MP.joinSess = null;
   const conn = MP.conn, peer = MP.peer; MP.conn = null; MP.peer = null;
+  if (MP.wake) { try { MP.wake.release(); } catch (_) {} MP.wake = null; }
   try { conn && conn.close(); } catch (_) {}
   try { peer && peer.destroy(); } catch (_) {}
 }
@@ -2298,9 +2300,11 @@ function loadPeerJS() {
   });
   return peerLib;
 }
-function openPeer(id) {
+// token: reuse the registration's secret so the server lets us take our match code back right away
+function openPeer(id, token) {
   return loadPeerJS().then(Peer => new Promise((res, rej) => {
-    const p = id ? new Peer(id, { config: ICE, debug: 0 }) : new Peer({ config: ICE, debug: 0 });
+    const o = { config: ICE, debug: 0 }; if (token) o.token = token;
+    const p = id ? new Peer(id, o) : new Peer(o);
     const t = setTimeout(() => { try { p.destroy(); } catch (_) {} rej({ type: 'timeout' }); }, 15000);
     p.once('open', () => { clearTimeout(t); res(p); });
     p.once('error', e => { clearTimeout(t); try { p.destroy(); } catch (_) {} rej(e); });
@@ -2322,9 +2326,21 @@ async function hostP2P() {
   }
   if (!peer) { mpLost('Could not open a match. Try again.'); return; }
   if (MP.role !== 'host') { peer.destroy(); return; }
+  attachHostPeer(peer);
+  keepAwake();
+  showWaiting();
+}
+// Transient trouble with the connection server (a phone switching apps, a network blip) must not end the match:
+// the host keeps its match code and re-registers. Only errors that cannot be fixed by retrying are shown.
+const FATAL_P2P = ['browser-incompatible', 'invalid-id', 'invalid-key', 'ssl-unavailable', 'unavailable-id'];
+function attachHostPeer(peer) {
   MP.peer = peer;
-  peer.on('disconnected', () => { try { if (MP.peer === peer && !peer.destroyed) peer.reconnect(); } catch (_) {} });
-  peer.on('error', e => { if (MP.peer === peer && !G) mpLost(p2pError(e)); });
+  peer.on('disconnected', () => setTimeout(() => { try { if (MP.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); } catch (_) {} }, 300));
+  peer.on('error', e => {
+    if (MP.peer !== peer) return;
+    if (e && FATAL_P2P.includes(e.type)) { if (!G) mpLost(p2pError(e)); return; }
+    setTimeout(() => hostReconnect(), 1500);
+  });
   peer.on('connection', conn => {
     if (conn.metadata && conn.metadata.role === 'watch') { addViewer(conn); return; }
     if (MP.conn || G) { conn.on('open', () => { try { conn.send({ t: 'full' }); } catch (_) {} setTimeout(() => conn.close(), 600); }); return; }
@@ -2334,8 +2350,29 @@ async function hostP2P() {
     conn.on('close', () => { if (MP.conn === conn) { MP.conn = null; friendLeft(); } });
     conn.on('error', () => {});
   });
-  showWaiting();
 }
+// Make sure the host is still registered under its match code; re-create the registration if the browser dropped it.
+async function hostReconnect() {
+  if (MP.net !== 'p2p' || MP.role !== 'host' || !MP.gid || MP.reconnecting) return;
+  const peer = MP.peer;
+  if (peer && !peer.destroyed && !peer.disconnected) return;               // online, or already reconnecting
+  if (peer && !peer.destroyed && peer.disconnected) { try { peer.reconnect(); } catch (_) {} return; }
+  MP.reconnecting = true;
+  // the server frees the match code shortly after the old registration's connection closes; keep asking
+  try { const p = await openPeer(PEER_PREFIX + MP.gid.toLowerCase()); if (MP.role === 'host') attachHostPeer(p); else p.destroy(); }
+  catch (_) {}
+  MP.reconnecting = false;
+}
+// Keep the host's screen on while hosting (a sleeping phone closes the match).
+function keepAwake() {
+  try { if (navigator.wakeLock && !MP.wake && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(l => { MP.wake = l; l.addEventListener('release', () => { MP.wake = null; }); }, () => {}); } catch (_) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || MP.net !== 'p2p') return;
+  if (MP.role === 'host') { hostReconnect(); keepAwake(); }
+  else if (MP.peer && !MP.peer.destroyed && MP.peer.disconnected) { try { MP.peer.reconnect(); } catch (_) {} }
+});
+setInterval(() => { if (MP.net === 'p2p' && MP.role === 'host') hostReconnect(); }, 5000);
 const MAX_VIEWERS = 8;
 function addViewer(conn) {
   if (MP.specs.length >= MAX_VIEWERS) { conn.on('open', () => { try { conn.send({ t: 'full', watch: 1 }); } catch (_) {} setTimeout(() => conn.close(), 600); }); return; }
@@ -2345,58 +2382,90 @@ function addViewer(conn) {
   conn.on('error', () => {});
 }
 function viewerHello(conn) { try { conn.send({ t: 'hello', seed: G.seed, nf: G.nflags, watch: 1 }); conn.needOre = true; } catch (_) {} }
-async function watchP2P(gid) {
+function watchP2P(gid) { return connectP2P(gid, 'watch'); }
+function joinP2P(gid) { return connectP2P(gid, 'guest'); }
+async function connectP2P(gid, role) {
   await leaveMP();
-  MP.role = 'watch'; MP.gid = gid;
-  showConnecting('Connecting to match ' + gid + '…');
-  let peer;
-  try { peer = await openPeer(null); } catch (e) { mpLost(p2pError(e)); return; }
-  if (MP.role !== 'watch' || MP.gid !== gid) { peer.destroy(); return; }
-  MP.peer = peer;
-  peer.on('error', e => { if (MP.peer !== peer) return; if (e && e.type === 'peer-unavailable') mpLost('No live match has the code ' + gid + '. Check the code: the host’s game must still be open.'); else if (!G) mpLost(p2pError(e)); });
-  peer.on('disconnected', () => { try { if (MP.peer === peer && !peer.destroyed) peer.reconnect(); } catch (_) {} });
-  const conn = peer.connect(PEER_PREFIX + gid.toLowerCase(), { reliable: true, serialization: 'json', metadata: { role: 'watch' } });
-  MP.conn = conn; let waiting = false;
-  conn.on('data', d => {
-    if (MP.conn !== conn || !d) return;
-    MP.lastHeard = performance.now();
-    if (d.t === 'full') { mpLost('This match already has the maximum of ' + MAX_VIEWERS + ' viewers.'); return; }
-    if (d.t === 'wait') { waiting = true; showConnecting('Match ' + gid + ' starts when the second player joins…'); return; }
-    if (d.t === 'hello' && Number.isFinite(d.seed) && !G) { ME = 0; ov.hidden = true; newGame('normal', { mp: 'guest', seed: d.seed, flags: d.nf, watch: true }); return; }
-    if (d.t === 's' && G && G.client) {
-      if (Array.isArray(d.e)) d.e.forEach((c, k) => applyChunk(k, c));
-      if (Array.isArray(d.o)) { applyOre(0, d.o[0]); applyOre(1, d.o[1]); }
-      if (d.m) applyMeta(d.m);
+  MP.role = role; MP.gid = gid;
+  if (role === 'watch') showConnecting('Connecting to match ' + gid + '…'); else showJoining();
+  const sess = {}; MP.joinSess = sess;
+  const alive = () => MP.joinSess === sess && MP.role === role && MP.gid === gid;
+  const t0 = performance.now(), LOOK_MS = 60000;
+  let waiting = false, retryT = 0, failures = 0;
+  const status = t => { const el = $('joinStatus'); if (el) el.textContent = t; };
+  const notFoundMsg = () => 'No open match has the code ' + gid + '. Check the code, and ask your friend to keep the game on screen while you join: switching apps can pause it. (match not found)';
+  const again = () => connectP2P(gid, role);
+  function later(ms) { if (retryT || !alive() || G) return; retryT = setTimeout(() => { retryT = 0; tryOnce(); }, ms); }
+  function notFound() {
+    if (!alive() || G) return;
+    const left = Math.ceil((LOOK_MS - (performance.now() - t0)) / 1000);
+    if (left <= 0) { mpLost(notFoundMsg(), again); return; }
+    status('Looking for match ' + gid + '… Your friend’s game must show “Waiting for your friend” and stay on screen. (' + left + ' s)');
+    later(3000);
+  }
+  // A joining player's registration is disposable (random ID): if it drops, make a fresh one.
+  async function ensurePeer() {
+    const cur = MP.peer;
+    if (cur && !cur.destroyed && !cur.disconnected && cur.open) return cur;
+    if (cur) try { cur.destroy(); } catch (_) {}
+    MP.peer = null;
+    const p = await openPeer(null);
+    if (!alive()) { p.destroy(); return null; }
+    MP.peer = p;
+    p.on('error', e => {
+      if (MP.peer !== p || !alive()) return;
+      const t = e && e.type;
+      if (t === 'peer-unavailable') { notFound(); return; }
+      if (FATAL_P2P.includes(t)) { if (!G) mpLost(p2pError(e)); return; }
+    });
+    return p;
+  }
+  async function tryOnce() {
+    if (!alive() || G) return;
+    if (performance.now() - t0 > LOOK_MS + 5000) { mpLost(notFoundMsg(), again); return; }
+    let peer;
+    try { peer = await ensurePeer(); }
+    catch (e) {
+      if (++failures >= 4) { mpLost(p2pError(e), again); return; }
+      status('Reaching the connection server… (' + failures + ')'); later(3000); return;
     }
-  });
-  conn.on('close', () => { if (MP.conn === conn) { MP.conn = null; if (G && G.client && !G.over) hostLeft(); } });
-  setTimeout(() => { if (MP.conn === conn && !G && !waiting) mpLost('Could not reach match ' + gid + '. The host’s game must be open. If you are on mobile data, try Wi-Fi.'); }, 20000);
-}
-async function joinP2P(gid) {
-  await leaveMP();
-  MP.role = 'guest'; MP.gid = gid;
-  showJoining();
-  let peer;
-  try { peer = await openPeer(null); } catch (e) { mpLost(p2pError(e)); return; }
-  if (MP.role !== 'guest' || MP.gid !== gid) { peer.destroy(); return; }
-  MP.peer = peer;
-  peer.on('error', e => { if (MP.peer !== peer) return; if (e && e.type === 'peer-unavailable') mpLost('No open match has the code ' + gid + '. Check the code with your friend and make sure their screen still says “Waiting for your friend”.'); else if (!G) mpLost(p2pError(e)); });
-  peer.on('disconnected', () => { try { if (MP.peer === peer && !peer.destroyed) peer.reconnect(); } catch (_) {} });
-  const conn = peer.connect(PEER_PREFIX + gid.toLowerCase(), { reliable: true, serialization: 'json' });
-  MP.conn = conn;
-  conn.on('data', d => {
-    if (MP.conn !== conn || !d) return;
-    MP.lastHeard = performance.now();
-    if (d.t === 'full') { mpLost('That match already has two players.'); return; }
-    if (d.t === 'hello' && Number.isFinite(d.seed) && !G) { ME = 1; ov.hidden = true; newGame('normal', { mp: 'guest', seed: d.seed, flags: d.nf }); return; }
-    if (d.t === 's' && G && G.client) {
-      if (Array.isArray(d.e)) d.e.forEach((c, k) => applyChunk(k, c));
-      if (Array.isArray(d.o)) { applyOre(0, d.o[0]); applyOre(1, d.o[1]); }
-      if (d.m) applyMeta(d.m);
-    }
-  });
-  conn.on('close', () => { if (MP.conn === conn) { MP.conn = null; if (G && G.client && !G.over) hostLeft(); } });
-  setTimeout(() => { if (MP.conn === conn && !G) mpLost('Could not reach match ' + gid + '. Make sure your friend’s screen still says “Waiting for your friend”. If one of you is on mobile data, try Wi-Fi: some mobile networks block direct connections.'); }, 20000);
+    if (!peer || !alive() || G) return;
+    failures = 0;
+    if (MP.conn) try { MP.conn.close(); } catch (_) {}
+    const conn = peer.connect(PEER_PREFIX + gid.toLowerCase(), { reliable: true, serialization: 'json', metadata: { role: role === 'watch' ? 'watch' : 'play' } });
+    if (!conn) { later(2000); return; }
+    MP.conn = conn;
+    conn.on('open', () => { if (MP.conn === conn) status('Connected. Starting the match…'); });
+    conn.on('data', d => {
+      if (MP.conn !== conn || !d) return;
+      MP.lastHeard = performance.now();
+      if (d.t === 'full') { mpLost(role === 'watch' ? 'This match already has the maximum of ' + MAX_VIEWERS + ' viewers.' : 'That match already has two players.'); return; }
+      if (d.t === 'wait') { waiting = true; showConnecting('Match ' + gid + ' starts when the second player joins…'); return; }
+      if (d.t === 'hello' && Number.isFinite(d.seed) && !G) {
+        ME = role === 'watch' ? 0 : 1; ov.hidden = true;
+        newGame('normal', { mp: 'guest', seed: d.seed, flags: d.nf, watch: role === 'watch' }); return;
+      }
+      if (d.t === 's' && G && G.client) {
+        if (Array.isArray(d.e)) d.e.forEach((c, k) => applyChunk(k, c));
+        if (Array.isArray(d.o)) { applyOre(0, d.o[0]); applyOre(1, d.o[1]); }
+        if (d.m) applyMeta(d.m);
+      }
+    });
+    conn.on('close', () => { if (MP.conn === conn) { MP.conn = null; if (G && G.client && !G.over) hostLeft(); } });
+    conn.on('error', () => {});
+    // after 10 s: if the host's game answered, give the devices until 25 s to link up (otherwise the network
+    // blocks direct connections); if nobody answered, the match was not found, so look again
+    const answered = () => !!(conn.peerConnection && conn.peerConnection.remoteDescription);
+    setTimeout(() => {
+      if (MP.conn !== conn || conn.open || G || waiting || !alive()) return;
+      if (!answered()) { notFound(); return; }
+      setTimeout(() => {
+        if (MP.conn !== conn || conn.open || G || waiting || !alive()) return;
+        mpLost('Found match ' + gid + ', but your two devices could not connect directly. This usually happens on mobile data: put one or both phones on Wi-Fi and try again. (direct connection failed)', again);
+      }, 15000);
+    }, 10000);
+  }
+  tryOnce();
 }
 // heartbeat: each side pings; silence for 12 s means the other browser is gone
 setInterval(() => {
@@ -2603,13 +2672,14 @@ function hostLeft() {
   ov.innerHTML = `<div class="card"><span class="kick">Connection closed</span><h1 style="color:var(--bad)">Host left</h1><p>The host closed the match or lost their connection, so the battle ended. On phones, switching to another app can drop the match, so the host should keep the game in front.</p><div class="diff"><button id="again"><b>Back to menu</b><span>Start a new battle</span></button></div></div>`;
   $('again').onclick = () => { leaveMP(); showStart(); };
 }
-function mpLost(text) {
+function mpLost(text, retry) {
   leaveMP();
   if (G && G.mp && !G.over) G.over = true;
   ov.hidden = false;
   ov.innerHTML = `<div class="card"><span class="kick">Two-player match</span><h1 style="font-size:clamp(32px,7vw,52px)">Match unavailable</h1><p></p><div class="diff"><button id="again"><b>Back to menu</b><span>Try again or play solo</span></button></div></div>`;
   ov.querySelector('p').textContent = text;
   $('again').onclick = showStart;
+  if (retry) { const b = document.createElement('button'); b.innerHTML = '<b>Try again</b><span>Same match code</span>'; b.onclick = () => retry(); ov.querySelector('.diff').prepend(b); }
 }
 function viewerCount() { return MP.net === 'p2p' ? MP.specs.filter(c => c.open).length : (MP.nvRoom || 0); }
 function renderMpTag() {
@@ -2718,7 +2788,7 @@ function showWaiting() {
     ov.querySelector('.code').after(box);
     $('inviteLink').value = link;
     ov.querySelector('.card p').textContent = 'Send your friend the invite link. When they open it and tap Join, the battle starts. They can also type the code ' + MP.gid + ' under Two players. You command the Vanguard; they command the Syndicate.';
-    ov.querySelector('.card .note').textContent = 'Keep this tab open and in front while you play, because your browser runs the battle.';
+    ov.querySelector('.card .note').textContent = 'After sharing the link, come straight back to this screen and keep it open: on phones, the match pauses while another app is in front. Your browser runs the battle.';
     const share = $('shareBtn');
     if (!navigator.share) share.hidden = true;
     share.onclick = () => navigator.share({ title: 'Flag Fight', text: 'Join my Flag Fight match (code ' + MP.gid + ')', url: link }).catch(() => {});
@@ -2731,13 +2801,13 @@ function showWaiting() {
 }
 function showConnecting(text) {
   ov.hidden = false;
-  ov.innerHTML = `<div class="card"><span class="kick">Two-player match</span><h1 style="font-size:clamp(32px,7vw,52px)"></h1><div class="diff"><button id="cancelC"><b>Cancel</b><span>Back to the menu</span></button></div></div>`;
+  ov.innerHTML = `<div class="card"><span class="kick">Two-player match</span><h1 style="font-size:clamp(32px,7vw,52px)"></h1><p class="note" id="joinStatus"></p><div class="diff"><button id="cancelC"><b>Cancel</b><span>Back to the menu</span></button></div></div>`;
   ov.querySelector('h1').textContent = text;
   $('cancelC').onclick = () => { leaveMP(); showStart(); };
 }
 function showJoining() {
   ov.hidden = false;
-  ov.innerHTML = `<div class="card"><span class="kick">Two-player match</span><h1 style="font-size:clamp(32px,7vw,52px)">Joining ${MP.gid}…</h1><p>Connecting to your friend’s battle.</p><div class="diff"><button id="cancelJoin"><b>Cancel</b><span>Back to the menu</span></button></div></div>`;
+  ov.innerHTML = `<div class="card"><span class="kick">Two-player match</span><h1 style="font-size:clamp(32px,7vw,52px)">Joining ${MP.gid}…</h1><p>Connecting to your friend’s battle.</p><p class="note" id="joinStatus"></p><div class="diff"><button id="cancelJoin"><b>Cancel</b><span>Back to the menu</span></button></div></div>`;
   $('cancelJoin').onclick = () => { leaveMP(); showStart(); };
 }
 function endGame(winner) {
